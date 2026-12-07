@@ -23,7 +23,7 @@ import sys
 import time
 
 PLUGIN_ID = "antigravity-zh-cn"
-LOADER_VER = "2.0.0"
+LOADER_VER = "2.0.1"
 
 
 def repo_root():
@@ -212,13 +212,19 @@ def prepare_loader_staging(resources_dir):
 
     dist_dir = os.path.join(tmp_app, "dist")
     ldir = loader_source_dir()
-    for fn in ("zh_inject.js", "zh_preload.js"):
-        shutil.copyfile(os.path.join(ldir, fn), os.path.join(dist_dir, fn))
+    shutil.copyfile(os.path.join(ldir, "zh_inject.js"), os.path.join(dist_dir, "zh_inject.js"))
 
     patch_hook(os.path.join(dist_dir, "main.js"), 'try{require("./zh_inject.js")}catch(e){}')
     preload_js = os.path.join(dist_dir, "preload.js")
     if os.path.isfile(preload_js):
-        patch_hook(preload_js, 'try{require("./zh_preload.js")}catch(e){}')
+        # Electron 20+ 默认启用 sandbox: true，preload 中禁止相对路径 require("./zh_preload.js")，
+        # 必须将 zh_preload.js 直接内联到 preload.js 头部。
+        preload_hook = (
+            "/*__ZH_PRELOAD_START__*/\n"
+            + open(os.path.join(ldir, "zh_preload.js"), encoding="utf-8").read().strip()
+            + "\n/*__ZH_PRELOAD_END__*/\n"
+        )
+        patch_hook(preload_js, preload_hook)
 
     st = os.stat(src_asar)
     marker = {
