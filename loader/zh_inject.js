@@ -4,7 +4,7 @@
 // 1. 供 preload.js 在首帧渲染前同步拉取状态与词库（零闪烁）
 // 2. 兜底通过 webContents.executeJavaScript 注入（防止 CSP 或特殊视图未走 preload）
 // 3. 监听插件开关变化，免重启实时广播到所有 Hub 窗口。
-const { app, ipcMain, webContents } = require("electron");
+const { app, ipcMain, net, webContents } = require("electron");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -118,9 +118,9 @@ app.on("web-contents-created", (_event, wc) => {
 let lastEnabled = isPluginEnabled();
 let debounceTimer = null;
 
-function broadcastState() {
+function broadcastState(force) {
   const nowEnabled = isPluginEnabled();
-  if (nowEnabled === lastEnabled) return;
+  if (!force && nowEnabled === lastEnabled) return;
   lastEnabled = nowEnabled;
   const bundle = loadBundle();
   try {
@@ -131,13 +131,95 @@ function broadcastState() {
         applyFallback(wc, bundle);
       }
     }
-    console.log("[ZhLoader] Plugin state changed -> enabled:", nowEnabled);
+    console.log("[ZhLoader] Plugin state updated -> enabled:", nowEnabled, force ? "(hot-reload)" : "");
   } catch (e) { /* ignore */ }
+}
+
+// ---------- GitHub 词库与引擎静默热更新 ----------
+const DEFAULT_REPO = "Passer1072/AntigravityCN";
+const DEFAULT_BRANCH = "main";
+const HOT_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000; // 每 6 小时检查一次
+
+async function fetchTextWithTimeout(url, timeoutMs) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || 10000);
+  try {
+    const fn = (net && typeof net.fetch === "function") ? net.fetch.bind(net) : fetch;
+    const res = await fn(url, { signal: ctrl.signal, cache: "no-store" });
+    if (!res.ok) return null;
+    return await res.text();
+  } catch (e) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchFromMirrors(repo, branch, relPath) {
+  const bust = "?t=" + Date.now();
+  const urls = [
+    `https://raw.githubusercontent.com/${repo}/${branch}/${relPath}${bust}`,
+    `https://cdn.jsdelivr.net/gh/${repo}@${branch}/${relPath}`
+  ];
+  for (const url of urls) {
+    const text = await fetchTextWithTimeout(url, 10000);
+    if (text && text.length > 2) return text;
+  }
+  return null;
+}
+
+function writeAtomic(filePath, content) {
+  const tmp = filePath + ".tmp";
+  fs.writeFileSync(tmp, content, "utf8");
+  fs.renameSync(tmp, filePath);
+}
+
+let updating = false;
+async function checkHotUpdate() {
+  if (updating || !isPluginEnabled()) return;
+  updating = true;
+  try {
+    const verFile = path.join(I18N_DIR, "version.json");
+    const localMeta = readJsonSafe(verFile) || {};
+    const repo = localMeta.repo || DEFAULT_REPO;
+    const branch = localMeta.branch || DEFAULT_BRANCH;
+    const localVer = localMeta.version || "0.0.0";
+
+    const remoteVerText = await fetchFromMirrors(repo, branch, "plugin/antigravity-zh-cn/i18n/version.json");
+    if (!remoteVerText) return;
+    let remoteMeta = null;
+    try { remoteMeta = JSON.parse(remoteVerText); } catch (e) { return; }
+    if (!remoteMeta || !remoteMeta.version || remoteMeta.version === localVer) return;
+
+    console.log(`[ZhLoader] Hot-update available: ${localVer} -> ${remoteMeta.version}`);
+    const [dictText, rulesText, trText] = await Promise.all([
+      fetchFromMirrors(repo, branch, "plugin/antigravity-zh-cn/i18n/zh_dict.json"),
+      fetchFromMirrors(repo, branch, "plugin/antigravity-zh-cn/i18n/zh_rules.json"),
+      fetchFromMirrors(repo, branch, "plugin/antigravity-zh-cn/i18n/zh_translator.js")
+    ]);
+    if (!dictText || !rulesText || !trText) return;
+    // 校验 JSON 完整性
+    const parsedDict = JSON.parse(dictText);
+    const parsedRules = JSON.parse(rulesText);
+    if (!parsedDict || typeof parsedDict !== "object" || !Array.isArray(parsedRules)) return;
+
+    writeAtomic(path.join(I18N_DIR, "zh_dict.json"), dictText);
+    writeAtomic(path.join(I18N_DIR, "zh_rules.json"), rulesText);
+    writeAtomic(path.join(I18N_DIR, "zh_translator.js"), trText);
+    writeAtomic(verFile, remoteVerText);
+
+    console.log(`[ZhLoader] Hot-update applied: v${remoteMeta.version} (${Object.keys(parsedDict).length} entries)`);
+    broadcastState(true);
+  } catch (e) {
+    console.warn("[ZhLoader] Hot-update skipped:", e && e.message ? e.message : e);
+  } finally {
+    updating = false;
+  }
 }
 
 function scheduleCheck() {
   if (debounceTimer) clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(broadcastState, 120);
+  debounceTimer = setTimeout(() => broadcastState(false), 120);
 }
 
 function watchDir(dir) {
@@ -152,4 +234,6 @@ app.whenReady().then(() => {
   watchDir(CONFIG_DIR);
   watchDir(PLUGINS_DIR);
   console.log("[ZhLoader] Ready. Plugin enabled:", lastEnabled);
+  setTimeout(() => { checkHotUpdate(); }, 5000);
+  setInterval(() => { checkHotUpdate(); }, HOT_UPDATE_INTERVAL_MS);
 });
