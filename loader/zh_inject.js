@@ -3,7 +3,8 @@
 // 负责读取 ~/.gemini/config/plugins/antigravity-zh-cn 与 config.json 的启用状态，
 // 1. 供 preload.js 在首帧渲染前同步拉取状态与词库（零闪烁）
 // 2. 兜底通过 webContents.executeJavaScript 注入（防止 CSP 或特殊视图未走 preload）
-// 3. 监听插件开关变化，免重启实时广播到所有 Hub 窗口。
+// 3. 监听插件开关与词库文件变化，免重启实时广播到所有 Hub 窗口
+// 4. 按 Antigravity 当前版本从 GitHub manifest.json 拉取兼容汉化包（支持 settings.json 开关自动更新）
 const { app, ipcMain, net, webContents } = require("electron");
 const fs = require("fs");
 const os = require("os");
@@ -15,6 +16,7 @@ const CONFIG_FILE = path.join(CONFIG_DIR, "config.json");
 const PLUGINS_DIR = path.join(CONFIG_DIR, "plugins");
 const PLUGIN_DIR = path.join(PLUGINS_DIR, PLUGIN_ID);
 const I18N_DIR = path.join(PLUGIN_DIR, "i18n");
+const SETTINGS_FILE = path.join(PLUGIN_DIR, "settings.json");
 const HUB_RE = /^https:\/\/127\.0\.0\.1:\d+\//;
 
 function readJsonSafe(file) {
@@ -31,6 +33,29 @@ function readTextSafe(file) {
   } catch (e) {
     return "";
   }
+}
+
+function writeAtomic(filePath, content) {
+  const tmp = filePath + ".tmp";
+  fs.writeFileSync(tmp, content, "utf8");
+  fs.renameSync(tmp, filePath);
+}
+
+function readSettings() {
+  const s = readJsonSafe(SETTINGS_FILE) || {};
+  return {
+    autoUpdate: s.autoUpdate !== false,
+    ...s,
+  };
+}
+
+function saveSettingsPatch(patch) {
+  try {
+    if (!fs.existsSync(PLUGIN_DIR)) return;
+    const cur = readSettings();
+    const next = { ...cur, ...patch };
+    writeAtomic(SETTINGS_FILE, JSON.stringify(next, null, 2));
+  } catch (e) { /* ignore */ }
 }
 
 function isPluginEnabled() {
@@ -114,9 +139,10 @@ app.on("web-contents-created", (_event, wc) => {
   wc.on("did-navigate", onReady);
 });
 
-// 监听 config.json 与 plugins 目录变化，实时广播插件开关状态
+// ---------- 监听开关与词库变化，免重启实时广播 ----------
 let lastEnabled = isPluginEnabled();
 let debounceTimer = null;
+let i18nDebounceTimer = null;
 
 function broadcastState(force) {
   const nowEnabled = isPluginEnabled();
@@ -135,10 +161,37 @@ function broadcastState(force) {
   } catch (e) { /* ignore */ }
 }
 
-// ---------- GitHub 词库与引擎静默热更新 ----------
+// ---------- SemVer 版本匹配 & GitHub 静默热更新 ----------
 const DEFAULT_REPO = "Passer1072/AntigravityCN";
 const DEFAULT_BRANCH = "main";
-const HOT_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000; // 每 6 小时检查一次
+const HOT_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+function parseVer(v) {
+  if (!v || typeof v !== "string") return [0, 0, 0];
+  const m = v.trim().replace(/^v/i, "").split("-")[0].split(".");
+  return [parseInt(m[0], 10) || 0, parseInt(m[1], 10) || 0, parseInt(m[2], 10) || 0];
+}
+
+function cmpVer(a, b) {
+  const pa = parseVer(a), pb = parseVer(b);
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1;
+  }
+  return 0;
+}
+
+function selectCompatibleRelease(manifest, appVer) {
+  if (!manifest || !Array.isArray(manifest.releases)) return null;
+  const compatible = manifest.releases.filter((r) => {
+    if (!r || !r.version) return false;
+    if (r.minAppVersion && cmpVer(appVer, r.minAppVersion) < 0) return false;
+    if (r.maxAppVersion && cmpVer(appVer, r.maxAppVersion) > 0) return false;
+    return true;
+  });
+  if (compatible.length === 0) return null;
+  compatible.sort((a, b) => cmpVer(b.version, a.version));
+  return compatible[0];
+}
 
 async function fetchTextWithTimeout(url, timeoutMs) {
   const ctrl = new AbortController();
@@ -156,10 +209,11 @@ async function fetchTextWithTimeout(url, timeoutMs) {
 }
 
 async function fetchFromMirrors(repo, branch, relPath) {
+  const clean = relPath.replace(/^\/+/, "");
   const bust = "?t=" + Date.now();
   const urls = [
-    `https://raw.githubusercontent.com/${repo}/${branch}/${relPath}${bust}`,
-    `https://cdn.jsdelivr.net/gh/${repo}@${branch}/${relPath}`
+    `https://raw.githubusercontent.com/${repo}/${branch}/${clean}${bust}`,
+    `https://cdn.jsdelivr.net/gh/${repo}@${branch}/${clean}`
   ];
   for (const url of urls) {
     const text = await fetchTextWithTimeout(url, 10000);
@@ -168,16 +222,17 @@ async function fetchFromMirrors(repo, branch, relPath) {
   return null;
 }
 
-function writeAtomic(filePath, content) {
-  const tmp = filePath + ".tmp";
-  fs.writeFileSync(tmp, content, "utf8");
-  fs.renameSync(tmp, filePath);
-}
-
 let updating = false;
-async function checkHotUpdate() {
+async function checkHotUpdate(manual) {
   if (updating || !isPluginEnabled()) return;
+  const settings = readSettings();
+  if (!manual && !settings.autoUpdate) {
+    console.log("[ZhLoader] Auto-update is disabled in settings.json; skipping.");
+    return;
+  }
   updating = true;
+  const appVer = (typeof app.getVersion === "function" ? app.getVersion() : "") || "0.0.0";
+  const nowIso = new Date().toISOString();
   try {
     const verFile = path.join(I18N_DIR, "version.json");
     const localMeta = readJsonSafe(verFile) || {};
@@ -185,20 +240,39 @@ async function checkHotUpdate() {
     const branch = localMeta.branch || DEFAULT_BRANCH;
     const localVer = localMeta.version || "0.0.0";
 
-    const remoteVerText = await fetchFromMirrors(repo, branch, "plugin/antigravity-zh-cn/i18n/version.json");
-    if (!remoteVerText) return;
-    let remoteMeta = null;
-    try { remoteMeta = JSON.parse(remoteVerText); } catch (e) { return; }
-    if (!remoteMeta || !remoteMeta.version || remoteMeta.version === localVer) return;
+    const manifestText = await fetchFromMirrors(repo, branch, "plugin/antigravity-zh-cn/i18n/manifest.json");
+    if (!manifestText) {
+      saveSettingsPatch({ appVersion: appVer, lastCheckedAt: nowIso, lastUpdateStatus: "network-error" });
+      return;
+    }
+    const manifest = JSON.parse(manifestText);
+    const best = selectCompatibleRelease(manifest, appVer);
+    if (!best) {
+      console.log(`[ZhLoader] No compatible release for Antigravity v${appVer}; skipping.`);
+      saveSettingsPatch({ appVersion: appVer, lastCheckedAt: nowIso, lastUpdateStatus: "no-compatible-release" });
+      return;
+    }
+    if (cmpVer(best.version, localVer) <= 0) {
+      saveSettingsPatch({
+        appVersion: appVer,
+        lastCheckedAt: nowIso,
+        lastUpdateStatus: "up-to-date",
+        lastCompatibleVersion: best.version
+      });
+      return;
+    }
 
-    console.log(`[ZhLoader] Hot-update available: ${localVer} -> ${remoteMeta.version}`);
+    const basePath = (best.basePath || "plugin/antigravity-zh-cn/i18n").replace(/\/+$/, "");
+    console.log(`[ZhLoader] Compatible hot-update for Antigravity v${appVer}: ${localVer} -> ${best.version}`);
     const [dictText, rulesText, trText] = await Promise.all([
-      fetchFromMirrors(repo, branch, "plugin/antigravity-zh-cn/i18n/zh_dict.json"),
-      fetchFromMirrors(repo, branch, "plugin/antigravity-zh-cn/i18n/zh_rules.json"),
-      fetchFromMirrors(repo, branch, "plugin/antigravity-zh-cn/i18n/zh_translator.js")
+      fetchFromMirrors(repo, branch, `${basePath}/zh_dict.json`),
+      fetchFromMirrors(repo, branch, `${basePath}/zh_rules.json`),
+      fetchFromMirrors(repo, branch, `${basePath}/zh_translator.js`)
     ]);
-    if (!dictText || !rulesText || !trText) return;
-    // 校验 JSON 完整性
+    if (!dictText || !rulesText || !trText) {
+      saveSettingsPatch({ appVersion: appVer, lastCheckedAt: nowIso, lastUpdateStatus: "download-failed" });
+      return;
+    }
     const parsedDict = JSON.parse(dictText);
     const parsedRules = JSON.parse(rulesText);
     if (!parsedDict || typeof parsedDict !== "object" || !Array.isArray(parsedRules)) return;
@@ -206,9 +280,22 @@ async function checkHotUpdate() {
     writeAtomic(path.join(I18N_DIR, "zh_dict.json"), dictText);
     writeAtomic(path.join(I18N_DIR, "zh_rules.json"), rulesText);
     writeAtomic(path.join(I18N_DIR, "zh_translator.js"), trText);
-    writeAtomic(verFile, remoteVerText);
+    writeAtomic(verFile, JSON.stringify({
+      version: best.version,
+      repo,
+      branch,
+      minAppVersion: best.minAppVersion || null,
+      maxAppVersion: best.maxAppVersion || null,
+      updatedAt: best.updatedAt || nowIso
+    }, null, 2));
 
-    console.log(`[ZhLoader] Hot-update applied: v${remoteMeta.version} (${Object.keys(parsedDict).length} entries)`);
+    saveSettingsPatch({
+      appVersion: appVer,
+      lastCheckedAt: nowIso,
+      lastUpdateStatus: `updated:${best.version}`,
+      lastCompatibleVersion: best.version
+    });
+    console.log(`[ZhLoader] Hot-update applied: v${best.version} (${Object.keys(parsedDict).length} entries)`);
     broadcastState(true);
   } catch (e) {
     console.warn("[ZhLoader] Hot-update skipped:", e && e.message ? e.message : e);
@@ -222,18 +309,31 @@ function scheduleCheck() {
   debounceTimer = setTimeout(() => broadcastState(false), 120);
 }
 
-function watchDir(dir) {
+function scheduleI18nReload() {
+  if (i18nDebounceTimer) clearTimeout(i18nDebounceTimer);
+  i18nDebounceTimer = setTimeout(() => {
+    if (isPluginEnabled()) broadcastState(true);
+  }, 250);
+}
+
+function watchDir(dir, handler) {
   try {
     if (fs.existsSync(dir)) {
-      fs.watch(dir, { persistent: false }, () => scheduleCheck());
+      fs.watch(dir, { persistent: false }, (_ev, fn) => {
+        if (fn && String(fn).endsWith(".tmp")) return;
+        handler();
+      });
     }
   } catch (e) { /* ignore */ }
 }
 
 app.whenReady().then(() => {
-  watchDir(CONFIG_DIR);
-  watchDir(PLUGINS_DIR);
-  console.log("[ZhLoader] Ready. Plugin enabled:", lastEnabled);
-  setTimeout(() => { checkHotUpdate(); }, 5000);
-  setInterval(() => { checkHotUpdate(); }, HOT_UPDATE_INTERVAL_MS);
+  watchDir(CONFIG_DIR, scheduleCheck);
+  watchDir(PLUGINS_DIR, scheduleCheck);
+  watchDir(I18N_DIR, scheduleI18nReload);
+  const appVer = (typeof app.getVersion === "function" ? app.getVersion() : "") || "unknown";
+  saveSettingsPatch({ appVersion: appVer });
+  console.log(`[ZhLoader] Ready. Antigravity v${appVer}, plugin enabled: ${lastEnabled}`);
+  setTimeout(() => { checkHotUpdate(false); }, 5000);
+  setInterval(() => { checkHotUpdate(false); }, HOT_UPDATE_INTERVAL_MS);
 });

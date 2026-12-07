@@ -160,9 +160,20 @@ def install_plugin():
         raise RuntimeError(f"未找到插件源目录: {src_plugin}")
     dst_plugin = target_plugin_dir()
     os.makedirs(os.path.dirname(dst_plugin), exist_ok=True)
+    # 保留用户已有的 settings.json（如自动更新开关偏好）
+    saved_settings = None
+    settings_dst = os.path.join(dst_plugin, "settings.json")
+    if os.path.isfile(settings_dst):
+        try:
+            saved_settings = open(settings_dst, encoding="utf-8").read()
+        except Exception:
+            saved_settings = None
     if os.path.isdir(dst_plugin):
         shutil.rmtree(dst_plugin, ignore_errors=True)
     shutil.copytree(src_plugin, dst_plugin)
+    if saved_settings is not None:
+        with open(settings_dst, "w", encoding="utf-8", newline="") as f:
+            f.write(saved_settings)
 
     # 附带安装脚本与底座源码，便于后续通过插件 Skill 一键修复底座
     scripts_dir = os.path.join(dst_plugin, "scripts")
