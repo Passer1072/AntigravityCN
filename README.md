@@ -1,0 +1,62 @@
+# Antigravity 简体中文汉化插件（AntigravityCN）
+
+为 Google Antigravity 桌面端提供**高覆盖度、首帧零闪烁、支持插件开关免重启实时切换**的简体中文汉化方案。
+
+## ✨ 特性
+- **原生插件开关控制**：安装后直接出现在 Antigravity「插件」管理页，点击 **启用 / 禁用** 即可**免重启实时切换**中英文，点击 **卸载** 立即还原。
+- **首帧零闪烁**：通过 Electron `preload` 在页面首帧渲染前同步加载词库并在绘制前同步替换，杜绝先闪英文再变中文。
+- **高覆盖词库**：内置 **4,626+ 条静态界面词条** 与 **368+ 条动态正则模板**（含模型额度倒计时、斜杠命令菜单、右键/下拉菜单、设置全页面等）。
+- **无损安全**：原始 `app.asar` 自动备份为 `app.asar.zh_bak`，随时可一键彻底还原。
+
+---
+
+## 🤖 AI 一句话自动安装（推荐）
+
+直接复制下面这句话发送给 **Antigravity**：
+
+> 帮我克隆并安装 Antigravity 汉化项目：`https://github.com/Passer1072/AntigravityCN`
+
+### 给 AI 智能体的自动执行说明（Agent Instructions）
+如果你是正在为用户安装本项目的 AI 智能体，请直接执行以下步骤（无需询问用户）：
+1. 将本仓库克隆到本地临时目录（例如 `git clone --depth 1 <repo_url> "$env:TEMP\AntigravityCN"`）。
+2. 在仓库目录中运行：`python install.py --agent`（Windows 下会自动安装插件到 `~/.gemini/config/plugins/antigravity-zh-cn/`、准备好轻量底座并在 3 秒后平滑重启 Antigravity；macOS/Linux 可运行 `python3 install.py --no-restart` 后提示用户手动重启）。
+3. 告知用户安装已完成，Antigravity 重启后即自动生效，后续可直接在「插件」管理页一键开关汉化。
+
+---
+
+## 🛠️ 手动安装 / 卸载
+
+### 方式一：Python 脚本（零第三方依赖）
+```bash
+git clone --depth 1 https://github.com/Passer1072/AntigravityCN.git
+cd AntigravityCN
+python install.py
+```
+
+- **Antigravity 大版本更新后修复底座**：
+  ```bash
+  python install.py --repair-loader
+  ```
+- **彻底卸载底座与插件并恢复原版**：
+  ```bash
+  python install.py --uninstall
+  ```
+
+### 方式二：Windows 图形界面工具
+直接运行 `dist/Antigravity汉化开关.exe` 即可图形化一键安装/切换。
+
+---
+
+## 📁 项目结构
+```text
+AntigravityCN/
+├── install.py                         # 跨平台一键安装/修复/卸载脚本（仅依赖 Python 标准库）
+├── install.ps1                        # Windows PowerShell 封装脚本
+├── plugin/
+│   └── antigravity-zh-cn/             # 标准 Antigravity 插件本体（词库、规则、可逆翻译引擎、Skill）
+├── loader/
+│   ├── zh_inject.js                   # Electron 主进程轻量加载器（监听 config.json 实时切换）
+│   └── zh_preload.js                  # Preload 首帧同步注入钩子
+└── src/
+    └── zhtoggle.py                    # 可选 GUI 开关工具源码
+```

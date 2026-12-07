@@ -1,0 +1,11 @@
+{
+  "name": "antigravity-zh-cn",
+  "displayName": "Antigravity 简体中文汉化",
+  "description": "将 Antigravity 桌面端界面全面汉化为简体中文，支持首帧零闪烁与插件开关免重启实时切换。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "检查 Antigravity 汉化底座状态，如果版本更新失效了帮我一键修复",
+    "帮我在汉化词库中新增或修改一条界面翻译",
+    "彻底卸载 Antigravity 汉化底座并恢复原版"
+  ]
+}
