@@ -285,24 +285,47 @@ def start_antigravity(exe_path):
 
 def spawn_delayed_swap_windows(resources_dir, exe_path, delay_sec=3):
     """供 AI 智能体在 Antigravity 内部调用：延迟几秒等回复发出后再无缝切换底座并重启。"""
+    # 注意：不能使用 taskkill /T，因为本脚本是从 Antigravity 子进程拉起的，/T 会把自身一并杀掉！
+    # 改为仅结束 Antigravity.exe，并轮询重试直到 app.asar 文件句柄释放。
     ps_script = (
         f"Start-Sleep -Seconds {int(delay_sec)}; "
-        f"taskkill /F /T /IM Antigravity.exe 2>$null | Out-Null; "
-        f"Start-Sleep -Milliseconds 1500; "
+        f"Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; "
+        f"for ($i = 0; $i -lt 25; $i++) {{ "
+        f"  if (-not (Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue)) {{ break }}; "
+        f"  Start-Sleep -Milliseconds 300 "
+        f"}}; "
+        f"Start-Sleep -Milliseconds 600; "
         f"$r = '{resources_dir}'; "
-        f"if (Test-Path \"$r\\app\") {{ Remove-Item \"$r\\app\" -Recurse -Force -ErrorAction SilentlyContinue }}; "
-        f"if (Test-Path \"$r\\app.zh_tmp\") {{ Rename-Item \"$r\\app.zh_tmp\" 'app' -Force }}; "
-        f"if (Test-Path \"$r\\app.asar\") {{ "
-        f"  if (Test-Path \"$r\\app.asar.zh_bak\") {{ Remove-Item \"$r\\app.asar.zh_bak\" -Force }}; "
-        f"  Rename-Item \"$r\\app.asar\" 'app.asar.zh_bak' -Force "
+        f"for ($i = 0; $i -lt 15; $i++) {{ "
+        f"  try {{ "
+        f"    if (Test-Path \"$r\\app.zh_tmp\") {{ "
+        f"      if (Test-Path \"$r\\app\") {{ Remove-Item \"$r\\app\" -Recurse -Force -ErrorAction Stop }}; "
+        f"      Rename-Item \"$r\\app.zh_tmp\" 'app' -Force -ErrorAction Stop "
+        f"    }}; "
+        f"    if (Test-Path \"$r\\app.asar\") {{ "
+        f"      if (Test-Path \"$r\\app.asar.zh_bak\") {{ Remove-Item \"$r\\app.asar.zh_bak\" -Force -ErrorAction Stop }}; "
+        f"      Rename-Item \"$r\\app.asar\" 'app.asar.zh_bak' -Force -ErrorAction Stop "
+        f"    }}; "
+        f"    break "
+        f"  }} catch {{ Start-Sleep -Milliseconds 400 }} "
         f"}}; "
     )
     if exe_path:
         ps_script += f"Start-Process '{exe_path}' -WorkingDirectory '{os.path.dirname(exe_path)}';"
-    subprocess.Popen(
-        ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps_script],
-        creationflags=0x00000008 | 0x08000000,
-    )
+    # 0x00000008 (DETACHED_PROCESS) | 0x00000200 (CREATE_NEW_PROCESS_GROUP) | 0x08000000 (CREATE_NO_WINDOW)
+    flags = 0x00000008 | 0x00000200 | 0x08000000
+    try:
+        subprocess.Popen(
+            ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps_script],
+            creationflags=flags | 0x01000000,  # CREATE_BREAKAWAY_FROM_JOB
+            close_fds=True,
+        )
+    except OSError:
+        subprocess.Popen(
+            ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps_script],
+            creationflags=flags,
+            close_fds=True,
+        )
 
 
 def uninstall_all(resources_dir, no_restart=False):
