@@ -1,8 +1,8 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "repo": "Passer1072/AntigravityCN",
   "branch": "main",
-  "minAppVersion": "2.38.0",
-  "maxAppVersion": "2.38.999",
-  "updatedAt": "2026-12-08"
+  "minAppVersion": "2.39.0",
+  "maxAppVersion": "2.39.999",
+  "updatedAt": "2026-12-09"
 }

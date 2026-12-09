@@ -3,11 +3,19 @@
   "branch": "main",
   "releases": [
     {
+      "version": "1.2.0",
+      "minAppVersion": "2.39.0",
+      "maxAppVersion": "2.39.999",
+      "basePath": "plugin/antigravity-zh-cn/i18n",
+      "notes": "适配 Antigravity 2.39.0：新增 119 条界面词条与 18 条动态规则（计算机操作、语音听写、智能体表情、新主题、额度与权限提示等），旧版 2.38.x 已独立归档至 compat/2.38。",
+      "updatedAt": "2026-12-09"
+    },
+    {
       "version": "1.1.0",
       "minAppVersion": "2.38.0",
       "maxAppVersion": "2.38.999",
-      "basePath": "plugin/antigravity-zh-cn/i18n",
-      "notes": "支持按 Antigravity 版本自动匹配兼容汉化包、/zh-update 开关自动更新与主动检测更新",
+      "basePath": "compat/2.38",
+      "notes": "支持按 Antigravity 版本自动匹配兼容汉化包、/zh-update 开关自动更新与主动检测更新。",
       "updatedAt": "2026-12-08"
     }
   ]
