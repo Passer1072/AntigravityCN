@@ -12,6 +12,7 @@ import datetime
 import json
 import os
 import platform
+import struct
 import time
 import urllib.request
 
@@ -65,26 +66,73 @@ def parse_ver(v):
     return tuple(out)
 
 
-def detect_app_version(settings):
-    # 1. Try reading directly from installed resources/app/package.json
-    cands = []
+def _find_resources_dir():
     if platform.system() == "Windows":
         local = os.environ.get("LOCALAPPDATA", "")
         pf = os.environ.get("ProgramFiles", "")
         cands = [
-            os.path.join(local, "Programs", "antigravity", "resources", "app", "package.json"),
-            os.path.join(local, "Programs", "Antigravity", "resources", "app", "package.json"),
-            os.path.join(pf, "Antigravity", "resources", "app", "package.json"),
+            os.path.join(local, "Programs", "antigravity", "resources"),
+            os.path.join(local, "Programs", "Antigravity", "resources"),
+            os.path.join(pf, "Antigravity", "resources"),
         ]
     elif platform.system() == "Darwin":
-        cands = ["/Applications/Antigravity.app/Contents/Resources/app/package.json"]
+        cands = ["/Applications/Antigravity.app/Contents/Resources"]
     else:
-        cands = ["/opt/Antigravity/resources/app/package.json", "/usr/lib/antigravity/resources/app/package.json"]
-    for p in cands:
-        pkg = read_json(p)
+        cands = ["/opt/Antigravity/resources", "/usr/lib/antigravity/resources"]
+    for c in cands:
+        if os.path.isfile(os.path.join(c, "app.asar")) or os.path.isfile(os.path.join(c, "app.asar.zh_bak")):
+            return c
+    return None
+
+
+def _read_asar_version(asar_path):
+    try:
+        with open(asar_path, "rb") as f:
+            head = f.read(16)
+            hsize = struct.unpack("<I", head[4:8])[0]
+            slen = struct.unpack("<I", head[12:16])[0]
+            header = json.loads(f.read(slen).decode("utf-8"))
+            ent = header.get("files", {}).get("package.json")
+            if not ent or "offset" not in ent:
+                return None
+            f.seek(8 + hsize + int(ent["offset"]))
+            pkg = json.loads(f.read(ent["size"]).decode("utf-8"))
+            return pkg.get("version")
+    except Exception:
+        return None
+
+
+def detect_app_version(settings):
+    # 若存在原生 app.asar（如 Antigravity 自动更新覆盖后），其版本永远最准确；否则读取已解包 app/package.json 或备份 asar。
+    res = _find_resources_dir()
+    if res:
+        asar = os.path.join(res, "app.asar")
+        if os.path.isfile(asar):
+            v = _read_asar_version(asar)
+            if v:
+                return v
+        pkg = read_json(os.path.join(res, "app", "package.json"))
         if pkg.get("version"):
             return pkg["version"]
+        bak = os.path.join(res, "app.asar.zh_bak")
+        if os.path.isfile(bak):
+            v = _read_asar_version(bak)
+            if v:
+                return v
     return settings.get("appVersion") or "0.0.0"
+
+
+def detect_loader_status():
+    res = _find_resources_dir()
+    if not res:
+        return "未检测到 Antigravity 安装目录"
+    asar = os.path.join(res, "app.asar")
+    marker = os.path.join(res, "app", "zh_marker.json")
+    if os.path.isfile(asar):
+        return "需要重装底座（Antigravity 已更新或汉化开关关闭）"
+    if os.path.isfile(marker):
+        return "已激活"
+    return "未激活"
 
 
 def select_compatible(manifest, app_ver):
@@ -135,6 +183,7 @@ def cmd_status():
     print(f"Antigravity 版本 : {app_ver}")
     print(f"当前汉化包版本   : {v.get('version', '未知')}")
     print(f"兼容版本范围     : {v.get('minAppVersion', '*')} ~ {v.get('maxAppVersion', '*')}")
+    print(f"底座状态         : {detect_loader_status()}")
     print(f"自动热更新       : {'已开启' if auto else '已关闭'}")
     print(f"更新源           : {v.get('repo', DEFAULT_REPO)} ({v.get('branch', DEFAULT_BRANCH)})")
     if s.get("lastCheckedAt"):
@@ -222,6 +271,9 @@ def cmd_check(force=False):
     print(f"[OK] 热更新成功：v{local_ver} -> v{remote_ver}（{len(parsed_dict)} 条词库，{len(parsed_rules)} 条规则），界面已免重启自动刷新！")
     if best.get("notes"):
         print(f"     更新说明: {best['notes']}")
+    if "需要重装底座" in detect_loader_status():
+        print("[提示] 检测到 Antigravity 已更新，底座需要重建后汉化才能生效：")
+        print("       可运行 `python ~/.gemini/config/plugins/antigravity-zh-cn/scripts/install.py --repair-loader --agent` 或打开 Antigravity汉化开关.exe 一键修复。")
 
 
 def main():

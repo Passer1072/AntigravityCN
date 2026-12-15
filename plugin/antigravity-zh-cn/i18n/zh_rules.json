@@ -1928,5 +1928,55 @@
     "archived",
     "^(.+) archived$",
     "$1 已归档"
+  ],
+  [
+    "AI Credits to send messages",
+    "^You need at least (.+?) AI Credits to send messages\\. To continue using (.+?) now, purchase more AI Credits\\.$",
+    "你需要至少 $1 AI 额度才能发送消息。要立即继续使用 $2，请购买更多 AI 额度。"
+  ],
+  [
+    "AI Credits to send messages",
+    "^You need more AI Credits to send messages\\. To continue using (.+?) now, purchase more AI Credits\\.$",
+    "你需要更多 AI 额度才能发送消息。要立即继续使用 $1，请购买更多 AI 额度。"
+  ],
+  [
+    "banked resets",
+    "^(\\d+)\\s+banked resets?$",
+    "$1 次已存重置"
+  ],
+  [
+    "tokens",
+    "^(.+?):\\s*([\\d,]+)\\s+tokens$",
+    "$1：$2 tokens"
+  ],
+  [
+    "/voice/chats",
+    "^/voice/chats:\\s*HTTP\\s*(\\d+)$",
+    "/voice/chats：HTTP $1"
+  ],
+  [
+    "annotation index",
+    "^Failed to evict annotation index for page (.+)$",
+    "清理第 $1 页批注索引失败"
+  ],
+  [
+    "not implemented",
+    "^Endpoint (.+) not implemented$",
+    "接口 $1 尚未实现"
+  ],
+  [
+    "Queued",
+    "^Failed to reorder queued messages$",
+    "重新排序排队消息失败"
+  ],
+  [
+    "Waiting for approval to",
+    "^Waiting for approval to (.+)$",
+    "正在等待批准执行：$1"
+  ],
+  [
+    "Missing Worker RPC",
+    "^Missing Worker RPC batch result for (.+)$",
+    "缺少 Worker RPC 批处理返回结果：$1"
   ]
 ]

@@ -10,7 +10,7 @@
   - `/zh-update` 或 `/zh-update 检测更新`：立即主动检测并应用兼容更新
   - `/zh-update 开启自动更新` / `/zh-update 关闭自动更新`：随时开关后台自动热更新
   - `/zh-update 状态`：查看当前 Antigravity 版本、汉化版本与自动更新状态
-- **高覆盖词库**：内置 **4,644+ 条静态界面词条** 与 **368+ 条动态正则模板**（含模型额度倒计时、斜杠命令与原生技能说明、右键/下拉菜单、设置全页面等）。
+- **高覆盖词库**：内置 **4,975+ 条静态界面词条** 与 **396+ 条动态正则模板**（含模型额度与已存重置、斜杠命令与原生技能说明、ABFS 工作区、计算机操作、语音转录、右键/下拉菜单、设置全页面等）。
 - **无损安全**：原始 `app.asar` 自动备份为 `app.asar.zh_bak`，随时可一键彻底还原。
 
 ---
@@ -57,6 +57,7 @@ python install.py
 AntigravityCN/
 ├── install.py                         # 跨平台一键安装/修复/卸载脚本（仅依赖 Python 标准库）
 ├── install.ps1                        # Windows PowerShell 封装脚本
+├── compat/                            # 历史 Antigravity 版本兼容汉化包归档（按版本号自动隔离）
 ├── plugin/
 │   └── antigravity-zh-cn/             # 标准 Antigravity 插件本体（词库、规则、可逆翻译引擎、Skill）
 ├── loader/

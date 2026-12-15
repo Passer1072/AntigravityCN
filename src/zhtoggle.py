@@ -241,14 +241,18 @@ class Ctl:
         raise RuntimeError("未找到 app.asar 或备份文件，请检查 Antigravity 安装目录")
 
     def app_version(self):
+        # 若原生 app.asar 存在（尚未开启或刚被官方覆盖更新），优先读取它以避免旧 app/package.json 干扰
+        if os.path.isfile(self.asar):
+            v = read_asar_package_version(self.asar)
+            if v:
+                return v
         pkg = read_json(os.path.join(self.app, "package.json"))
         if pkg.get("version"):
             return pkg["version"]
-        for p in (self.asar, self.asar_bak):
-            if os.path.isfile(p):
-                v = read_asar_package_version(p)
-                if v:
-                    return v
+        if os.path.isfile(self.asar_bak):
+            v = read_asar_package_version(self.asar_bak)
+            if v:
+                return v
         return "0.0.0"
 
     def local_zh_meta(self):

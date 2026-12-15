@@ -3,11 +3,19 @@
   "branch": "main",
   "releases": [
     {
+      "version": "1.3.0",
+      "minAppVersion": "2.40.0",
+      "maxAppVersion": "2.40.999",
+      "basePath": "plugin/antigravity-zh-cn/i18n",
+      "notes": "适配 Antigravity 2.40.x（2.40.1）：新增 212 条界面词条（总计 4,975 条）与 10 条动态规则（总计 396 条），涵盖 ABFS 工作区、计算机操作、语音转录、AI 额度与已存重置次数、组织策略/SSO、Swarm UI 等新文案；2.39.x 已独立归档至 compat/2.39。",
+      "updatedAt": "2026-12-15"
+    },
+    {
       "version": "1.2.0",
       "minAppVersion": "2.39.0",
       "maxAppVersion": "2.39.999",
-      "basePath": "plugin/antigravity-zh-cn/i18n",
-      "notes": "适配 Antigravity 2.39.0：新增 119 条界面词条与 18 条动态规则（计算机操作、语音听写、智能体表情、新主题、额度与权限提示等），旧版 2.38.x 已独立归档至 compat/2.38。",
+      "basePath": "compat/2.39",
+      "notes": "适配 Antigravity 2.39.x：新增 119 条界面词条与 18 条动态规则。",
       "updatedAt": "2026-12-09"
     },
     {

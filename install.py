@@ -386,8 +386,8 @@ def main():
     tmp_app = prepare_loader_staging(res_dir)
 
     if args.agent and platform.system() == "Windows":
-        spawn_delayed_swap_windows(res_dir, exe_path, delay_sec=3)
-        print("[OK] 插件与底座已准备就绪，Antigravity 将在 3 秒后自动重启生效！")
+        spawn_delayed_swap_windows(res_dir, exe_path, delay_sec=5)
+        print("[OK] 插件与底座已准备就绪，Antigravity 将在 5 秒后自动重启生效！")
         return
 
     if not args.no_restart:
