@@ -1,7 +1,7 @@
 // Antigravity 简体中文汉化 — Preload 钩子（内联至 preload.js，兼容 Electron sandbox: true）
 (function () {
   try {
-    if (typeof location === "undefined" || !/^https:\/\/127\.0\.0\.1:\d+\//.test(location.href)) return;
+    if (typeof location === "undefined" || !/^https?:\/\/127\.0\.0\.1:\d+\//.test(location.href)) return;
     const { ipcRenderer } = require("electron");
 
     // 检测当前沙盒隔离世界是否允许动态执行翻译引擎；若被 CSP 拦截则自动交由主进程 executeJavaScript 兜底

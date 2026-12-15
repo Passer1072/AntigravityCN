@@ -23,7 +23,7 @@ import sys
 import time
 
 PLUGIN_ID = "antigravity-zh-cn"
-LOADER_VER = "2.0.1"
+LOADER_VER = "2.2.0"
 
 
 def repo_root():
@@ -322,19 +322,24 @@ def spawn_delayed_swap_windows(resources_dir, exe_path, delay_sec=3):
         f.write("\r\n".join(lines) + "\r\n")
 
     # 通过 WMI/CIM Win32_Process.Create 拉起，彻底脱离终端/Antigravity 的 Windows Job Object
-    cmd_line = f'powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{ps_file}"'
-    cim_cmd = (
+    # 使用 -EncodedCommand (UTF-16LE Base64) 彻底避免命令行引号转义丢失
+    import base64
+    cmd_line = f'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{ps_file}"'
+    cim_script = (
         f"$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create "
-        f"-Arguments @{{ CommandLine = '{cmd_line}' }}; exit $r.ReturnValue"
+        f"-Arguments @{{ CommandLine = '{cmd_line}' }}; exit [int]$r.ReturnValue"
     )
+    enc = base64.b64encode(cim_script.encode("utf-16le")).decode("ascii")
     res = subprocess.run(
-        ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", cim_cmd],
+        ["powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", enc],
         capture_output=True,
+        text=True,
         creationflags=0x08000000,
     )
     if res.returncode != 0:
+        print(f"[WARN] CIM 独立进程拉起返回 {res.returncode}: {res.stderr.strip()}")
         subprocess.Popen(
-            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", ps_file],
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", ps_file],
             creationflags=0x00000008 | 0x00000200 | 0x08000000,
             close_fds=True,
         )

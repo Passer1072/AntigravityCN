@@ -22,7 +22,7 @@ from tkinter import filedialog, messagebox
 DEFAULT_EXE = r"C:\Users\11630\AppData\Local\Programs\antigravity\Antigravity.exe"
 EXE_NAME = "Antigravity.exe"
 PLUGIN_ID = "antigravity-zh-cn"
-LOADER_VER = "2.1.0"
+LOADER_VER = "2.2.0"
 DEFAULT_REPO = "Passer1072/AntigravityCN"
 DEFAULT_BRANCH = "main"
 

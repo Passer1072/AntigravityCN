@@ -17,7 +17,7 @@ const PLUGINS_DIR = path.join(CONFIG_DIR, "plugins");
 const PLUGIN_DIR = path.join(PLUGINS_DIR, PLUGIN_ID);
 const I18N_DIR = path.join(PLUGIN_DIR, "i18n");
 const SETTINGS_FILE = path.join(PLUGIN_DIR, "settings.json");
-const HUB_RE = /^https:\/\/127\.0\.0\.1:\d+\//;
+const HUB_RE = /^https?:\/\/127\.0\.0\.1:\d+\//;
 
 function readJsonSafe(file) {
   try {
