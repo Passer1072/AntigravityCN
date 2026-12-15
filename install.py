@@ -316,28 +316,25 @@ def spawn_delayed_swap_windows(resources_dir, exe_path, delay_sec=3):
     ]
     if exe_path:
         lines.append(f"Start-Process '{exe_path}' -WorkingDirectory '{os.path.dirname(exe_path)}'")
+    lines.append(f"schtasks /Delete /TN \"AntigravityZhSwap\" /F 2>$null | Out-Null")
     lines.append(f"Remove-Item '{ps_file}' -Force")
 
     with open(ps_file, "w", encoding="utf-8-sig") as f:
         f.write("\r\n".join(lines) + "\r\n")
 
-    # 通过 WMI/CIM Win32_Process.Create 拉起，彻底脱离终端/Antigravity 的 Windows Job Object
-    # 使用 -EncodedCommand (UTF-16LE Base64) 彻底避免命令行引号转义丢失
-    import base64
-    cmd_line = f'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{ps_file}"'
-    cim_script = (
-        f"$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create "
-        f"-Arguments @{{ CommandLine = '{cmd_line}' }}; exit [int]$r.ReturnValue"
-    )
-    enc = base64.b64encode(cim_script.encode("utf-16le")).decode("ascii")
-    res = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", enc],
+    # 通过 Windows Task Scheduler (schtasks) 立即运行一次性任务，100% 脱离终端/Antigravity 的 Job Object
+    tr_cmd = f'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{ps_file}"'
+    c1 = subprocess.run(
+        ["schtasks", "/Create", "/TN", "AntigravityZhSwap", "/TR", tr_cmd, "/SC", "ONCE", "/ST", "00:00", "/F"],
         capture_output=True,
-        text=True,
         creationflags=0x08000000,
     )
-    if res.returncode != 0:
-        print(f"[WARN] CIM 独立进程拉起返回 {res.returncode}: {res.stderr.strip()}")
+    c2 = subprocess.run(
+        ["schtasks", "/Run", "/TN", "AntigravityZhSwap"],
+        capture_output=True,
+        creationflags=0x08000000,
+    ) if c1.returncode == 0 else c1
+    if c2.returncode != 0:
         subprocess.Popen(
             ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", ps_file],
             creationflags=0x00000008 | 0x00000200 | 0x08000000,
