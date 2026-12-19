@@ -3,11 +3,19 @@
   "branch": "main",
   "releases": [
     {
+      "version": "1.5.0",
+      "minAppVersion": "2.42.0",
+      "maxAppVersion": "2.42.999",
+      "basePath": "plugin/antigravity-zh-cn/i18n",
+      "notes": "适配 Antigravity 2.42.x（2.42.0）：融合 2.42.0 官方 7,311 条 i18n 目录并补齐 87 条官方未译新功能文案（远程设备配对码/二维码、环境暂停/恢复、语音听写计费与配额、插件组合包 Bundle 更新、权限与域名统一管理、Computer Use/Browser Use 新提示等），词库增至 5,930 条（+183），动态规则增至 1,223 条（+188）；2.41.x 已独立归档至 compat/2.41。",
+      "updatedAt": "2026-12-20"
+    },
+    {
       "version": "1.4.0",
       "minAppVersion": "2.41.0",
       "maxAppVersion": "2.41.999",
-      "basePath": "plugin/antigravity-zh-cn/i18n",
-      "notes": "适配 Antigravity 2.41.x（2.41.1）：全量融合 2.41.1 i18n 目录并补齐官方尚未翻译的 173 条新功能文案与 3 条新技能描述（/theme、document_deliverables、antigravity-guide），词库增至 5,747 条（+772），动态规则增至 1,035 条（+639）；2.40.x 已独立归档至 compat/2.40。",
+      "basePath": "compat/2.41",
+      "notes": "适配 Antigravity 2.41.x（2.41.1 / 2.41.3）：词库 5,747 条，动态规则 1,035 条。",
       "updatedAt": "2026-12-16"
     },
     {
